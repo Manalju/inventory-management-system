@@ -14,7 +14,6 @@ writable/session/*
 !writable/session/.gitkeep
 
 writable/debugbar/*
-
 .vscode/
 .idea/
 Thumbs.db

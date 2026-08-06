@@ -128,8 +128,17 @@ class BranchController extends BaseController
     }
 
     /**
-     * Deletes a branch via BranchModel, refusing if it's still referenced
-     * by any users, products, orders, or stock movements.
+     * Permanently deletes a branch and every row that depends on it
+     * (users, products, orders, order_items, stock movements) - see
+     * BranchModel::deleteBranch() for the exact transactional deletion
+     * order. Irreversible, and no longer conditional on whether the
+     * branch has history - the old "referenced -> blocked, offer
+     * Deactivate instead" fallback has been removed entirely (see
+     * deactivate() below, which remains available as its own,
+     * independent action). POST-only (see Routes.php) and restricted to
+     * Admin via the roleauth:branches filter + role_permissions()
+     * ('branches' => [1]) - the same single source of truth already
+     * enforcing every other branches/* route, not duplicated here.
      */
     public function delete($id = null): RedirectResponse
     {
@@ -144,9 +153,39 @@ class BranchController extends BaseController
         }
 
         if (! $this->branchModel->deleteBranch((int) $id)) {
-            return redirect()->to('/branches')->with('error', 'Cannot delete branch because it is being used.');
+            return redirect()->to('/branches')->with('error', 'Unable to delete this branch. Please try again.');
         }
 
-        return redirect()->to('/branches')->with('success', 'Branch deleted successfully.');
+        return redirect()->to('/branches')->with('success', 'Branch and all related data were permanently deleted.');
+    }
+
+    /**
+     * Takes a branch offline (status -> inactive) without deleting
+     * anything - a fully independent action from delete() above, not a
+     * fallback triggered by it. Only ever changes this branch's own
+     * status column; every dependent user/product/order/stock-movement
+     * row is left completely untouched, so no data restoration is ever
+     * needed if the branch is later reactivated via the normal Edit form
+     * (status back to Active) - every other part of the Branch Lifecycle
+     * Policy reads status live, not a point-in-time snapshot.
+     */
+    public function deactivate($id = null): RedirectResponse
+    {
+        if (! session()->get('isLoggedIn')) {
+            return redirect()->to('/login');
+        }
+
+        $branch = $this->branchModel->find($id);
+
+        if ($branch === null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $this->branchModel->deactivate((int) $id);
+
+        return redirect()->to('/branches')->with(
+            'success',
+            "The branch has been deactivated successfully.\nHistorical data has been preserved."
+        );
     }
 }

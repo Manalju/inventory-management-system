@@ -58,7 +58,9 @@ class UserController extends BaseController
             'activePage' => 'users',
             'title'      => 'Create User',
             'roles'      => $this->roleModel->findAll(),
-            'branches'   => $this->branchModel->findAll(),
+            // Branch Lifecycle Policy (DROPDOWNS): a brand-new assignment
+            // must never offer an inactive branch as a choice.
+            'branches'   => $this->branchModel->activeBranches(),
         ];
 
         return view('users/create', $data);
@@ -113,7 +115,13 @@ class UserController extends BaseController
             'title'      => 'Edit User',
             'user'       => $user,
             'roles'      => $this->roleModel->findAll(),
-            'branches'   => $this->branchModel->findAll(),
+            // Same active-only restriction as create() for any NEW choice,
+            // but the user's own currently-assigned branch is always kept
+            // in the list too (even if it has since gone inactive) so an
+            // unrelated edit (name, status, password, ...) never silently
+            // loses/resets their existing assignment - see
+            // branchesForUserEdit().
+            'branches'   => $this->branchesForUserEdit($user),
         ];
 
         return view('users/edit', $data);
@@ -167,5 +175,35 @@ class UserController extends BaseController
         $this->userModel->delete($id);
 
         return redirect()->to('/users')->with('success', 'User deleted successfully.');
+    }
+
+    /**
+     * The branch dropdown list for editing $user: every active branch,
+     * plus $user's own currently-assigned branch appended if it isn't
+     * already in that list (i.e. it has gone inactive since assignment) -
+     * so the form always renders their real current value instead of
+     * silently offering no matching <option>, without ever offering an
+     * inactive branch as a choice for a NEW assignment.
+     */
+    private function branchesForUserEdit(array $user): array
+    {
+        $branches  = $this->branchModel->activeBranches();
+        $currentId = $user['branch_id'] ?? null;
+
+        if ($currentId === null) {
+            return $branches;
+        }
+
+        $alreadyListed = in_array((int) $currentId, array_map('intval', array_column($branches, 'id')), true);
+
+        if (! $alreadyListed) {
+            $current = $this->branchModel->find((int) $currentId);
+
+            if ($current !== null) {
+                $branches[] = $current;
+            }
+        }
+
+        return $branches;
     }
 }

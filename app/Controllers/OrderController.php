@@ -85,6 +85,17 @@ class OrderController extends BaseController
             return $deny;
         }
 
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Orders: Cannot
+        // Create/Cannot Submit): only Staff (always branch-scoped) reaches
+        // this action - see denyIfCannotWriteOrders() - so redirect before
+        // the form even renders if their own branch has gone inactive. The
+        // actual, non-bypassable enforcement is
+        // OrderModel::validateAndResolveItems(), which store() always goes
+        // through regardless of this check.
+        if (! branch_scope_is_active()) {
+            return redirect()->to('/orders')->with('error', 'Your branch is inactive. New orders cannot be created.');
+        }
+
         if ($this->request->getMethod() === 'POST') {
             return $this->store();
         }
@@ -158,6 +169,12 @@ class OrderController extends BaseController
 
         if ($order['status'] !== 'pending') {
             return redirect()->to('/orders')->with('error', 'Only pending orders can be edited. Use the workflow actions instead.');
+        }
+
+        // Same upfront redirect as create() (see there) - Cannot Edit
+        // either, once the session's own branch is inactive.
+        if (! branch_scope_is_active()) {
+            return redirect()->to('/orders')->with('error', 'Your branch is inactive. Orders cannot be edited.');
         }
 
         if ($this->request->getMethod() === 'POST') {

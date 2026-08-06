@@ -47,10 +47,28 @@
                 New orders always start at <span class="badge bg-warning text-dark">Pending</span>. Use the workflow actions on the Orders list to move it forward.
             </div>
 
-            <button type="submit" class="btn btn-primary">Save Order</button>
+            <button type="button" id="saveOrderBtn" class="btn btn-primary">Save Order</button>
             <a href="<?= site_url('orders') ?>" class="btn btn-outline-secondary">Cancel</a>
 
         <?= form_close() ?>
+    </div>
+</div>
+
+<div class="modal fade" id="confirmOrderModal" tabindex="-1" aria-labelledby="confirmOrderModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmOrderModalLabel">Confirm Order</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                Are you sure you want to create this order?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="confirmOrderNoBtn" data-bs-dismiss="modal">No</button>
+                <button type="button" class="btn btn-primary" id="confirmOrderYesBtn">Yes</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -257,18 +275,104 @@
     });
     recalculateGrandTotal();
 
-    container.closest('form').addEventListener('submit', function (e) {
+    // Confirmation modal gate. Save Order is a plain type="button" (not
+    // type="submit") so clicking it never submits the form directly - we
+    // decide whether to open the modal or hand off to a real submit
+    // ourselves. bootstrap.bundle.min.js is loaded by layouts/footer.php,
+    // which layouts/layout.php includes AFTER this section's markup/script,
+    // so `bootstrap` is not yet defined while this IIFE is running at parse
+    // time - the Modal instance must be created lazily (on click, once the
+    // whole page including the footer script has already loaded) rather
+    // than up front here.
+    var form           = container.closest('form');
+    var saveBtn         = document.getElementById('saveOrderBtn');
+    var confirmModalEl  = document.getElementById('confirmOrderModal');
+    var yesBtn           = document.getElementById('confirmOrderYesBtn');
+    var confirmModal    = null;
+    var submitting       = false;
+
+    function runValidations() {
         if (container.querySelectorAll('.item-row').length === 0) {
-            e.preventDefault();
             alert('Add at least one product to the order.');
+
+            return false;
+        }
+
+        if (checkDuplicates()) {
+            alert('Each product can only appear once in an order - combine quantities into a single row instead.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    function getConfirmModal() {
+        if (! confirmModal && confirmModalEl && window.bootstrap) {
+            confirmModal = new bootstrap.Modal(confirmModalEl);
+        }
+
+        return confirmModal;
+    }
+
+    function openConfirmModal() {
+        var modal = getConfirmModal();
+
+        if (modal) {
+            modal.show();
 
             return;
         }
 
-        if (checkDuplicates()) {
-            e.preventDefault();
-            alert('Each product can only appear once in an order - combine quantities into a single row instead.');
+        // Bootstrap JS unexpectedly unavailable - don't silently block order
+        // creation behind a confirmation step that can never appear.
+        submitting = true;
+        form.submit();
+    }
+
+    saveBtn.addEventListener('click', function () {
+        if (submitting || ! runValidations()) {
+            return;
         }
+
+        openConfirmModal();
+    });
+
+    // Safety net: implicit submission (e.g. pressing Enter in a field) skips
+    // the button's click handler above, so re-run the same gate here.
+    form.addEventListener('submit', function (e) {
+        if (submitting) {
+            return;
+        }
+
+        e.preventDefault();
+
+        if (! runValidations()) {
+            return;
+        }
+
+        openConfirmModal();
+    });
+
+    yesBtn.addEventListener('click', function () {
+        if (submitting) {
+            return;
+        }
+
+        submitting = true;
+        yesBtn.disabled = true;
+
+        var modal = getConfirmModal();
+
+        if (modal) {
+            modal.hide();
+        }
+
+        // HTMLFormElement.submit() does not fire the 'submit' event, so this
+        // cannot re-enter the safety-net listener above - exactly one
+        // submission, no loop.
+        //  The form is sent to: OrderController then OrderModel then the db
+        form.submit();
     });
 })();
 </script>

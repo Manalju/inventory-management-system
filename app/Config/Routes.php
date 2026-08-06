@@ -52,6 +52,7 @@ $routes->post('/branches/create', 'BranchController::create', ['filter' => 'role
 $routes->get('/branches/edit/(:num)', 'BranchController::edit/$1', ['filter' => 'roleauth:branches']);
 $routes->post('/branches/edit/(:num)', 'BranchController::edit/$1', ['filter' => 'roleauth:branches']);
 $routes->post('/branches/delete/(:num)', 'BranchController::delete/$1', ['filter' => 'roleauth:branches']);
+$routes->post('/branches/deactivate/(:num)', 'BranchController::deactivate/$1', ['filter' => 'roleauth:branches']);
 
 $routes->get('/reports', 'ReportsController::index', ['filter' => 'roleauth:reports']);
 $routes->get('/reports/export/low-stock', 'ReportsController::exportLowStock', ['filter' => 'roleauth:reports']);

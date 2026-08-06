@@ -103,6 +103,7 @@ class OrderModel extends Model
     protected ProductModel $productModel;
     protected StockMovementModel $stockMovementModel;
     protected OrderItemModel $orderItemModel;
+    protected BranchModel $branchModel;
 
     public function __construct()
     {
@@ -111,6 +112,7 @@ class OrderModel extends Model
         $this->productModel       = new ProductModel();
         $this->stockMovementModel = new StockMovementModel();
         $this->orderItemModel     = new OrderItemModel();
+        $this->branchModel        = new BranchModel();
     }
 
     /**
@@ -374,6 +376,18 @@ class OrderModel extends Model
             return false;
         }
 
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Orders: Cannot
+        // Create/Cannot Edit/Cannot Submit): every item already resolved
+        // to this one shared branch id (enforced above), so a single
+        // check here covers the whole order - re-derived from the items
+        // themselves, never trusted from the request, so a crafted POST
+        // cannot bypass it by omitting/forging a branch id.
+        if (! $this->branchModel->isActive($branchId)) {
+            $this->validation->setError('items', 'This branch is inactive and cannot be ordered from.');
+
+            return false;
+        }
+
         $total = array_sum(array_map(
             static fn (array $item): float => $item['quantity'] * $item['price'],
             $resolvedItems,
@@ -444,6 +458,22 @@ class OrderModel extends Model
         $order = $this->find($id);
 
         if ($order === null) {
+            return false;
+        }
+
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Orders: Cannot
+        // Approve/Reject/Pack/Ship/Deliver/Cancel): an inactive branch is
+        // closed for ALL new operational activity, including every
+        // workflow transition on its existing (already-pending/approved/
+        // ...) orders - not just new order creation. This is the single
+        // centralized gate every transition (regardless of role or target
+        // status) passes through before order_can_transition() is even
+        // consulted, so it can never be bypassed by a crafted POST to this
+        // action.
+        if (! $this->branchModel->isActive((int) $order['branch_id'])) {
+            $this->ensureValidation();
+            $this->validation->setError('status', 'This branch is inactive; workflow actions are disabled.');
+
             return false;
         }
 

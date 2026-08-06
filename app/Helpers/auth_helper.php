@@ -114,3 +114,40 @@ if (! function_exists('branch_scope_id')) {
         return (int) session()->get('branch_id');
     }
 }
+
+if (! function_exists('branch_scope_is_active')) {
+    /**
+     * Whether the current session is clear to perform new operational
+     * activity (create/edit orders, products, stock movements) as far as
+     * Branch Lifecycle Policy is concerned.
+     *
+     * A null branch_scope_id() (Admin, Inventory Manager - both globally-
+     * scoped, see branch_scope_id()) is always true: those roles are
+     * exempt from branch-status restrictions entirely (the "GLOBAL ROLES
+     * EXCEPTION" - they manage/monitor across every branch, active or
+     * not). For a branch-scoped session (Staff, Branch Manager), this
+     * defers to BranchModel::isActive() - the single centralized
+     * "isBranchActive()" check also used by AuthController (login),
+     * ProductModel/OrderModel/StockMovementModel (server-side write
+     * guards), and every "assign a branch" dropdown.
+     *
+     * This is a UI/UX convenience for controllers to redirect a
+     * branch-scoped user away from a create/edit form early - it is NOT
+     * itself the authoritative enforcement. The actual non-bypassable
+     * guard against a crafted POST lives in each Model (ProductModel::
+     * guardActiveBranch(), OrderModel::validateAndResolveItems()/
+     * transitionStatus(), StockMovementModel::createMovement()), which
+     * re-derives the target branch from trusted server-side data rather
+     * than trusting the session.
+     */
+    function branch_scope_is_active(): bool
+    {
+        $scope = branch_scope_id();
+
+        if ($scope === null) {
+            return true;
+        }
+
+        return (new \App\Models\BranchModel())->isActive($scope);
+    }
+}

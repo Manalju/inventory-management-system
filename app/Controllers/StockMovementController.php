@@ -72,6 +72,19 @@ class StockMovementController extends BaseController
             return redirect()->to('/login');
         }
 
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Stock: Cannot
+        // create Stock Movements): only applies to a branch-scoped session
+        // (Branch Manager) - always true for a global scope (Inventory
+        // Manager), whose explicit branch-picker step already only offers
+        // active branches (see activeBranchIdFromGet()). Checked before the
+        // POST dispatch too, so this also covers store()'s branch-scoped
+        // fast path - the actual non-bypassable enforcement is
+        // StockMovementModel::createMovement(), which store() always goes
+        // through regardless of this check.
+        if (! branch_scope_is_active()) {
+            return redirect()->to('/stock-movements')->with('error', 'Your branch is inactive. Stock movements cannot be created.');
+        }
+
         if ($this->request->getMethod() === 'POST') {
             return $this->store();
         }

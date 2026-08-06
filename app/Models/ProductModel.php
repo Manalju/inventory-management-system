@@ -150,17 +150,19 @@ class ProductModel extends Model
     }
 
     /**
-     * Whether $branchId both exists and is active. On failure, populates
-     * $this->errors() with a branch_id error exactly like a normal
-     * validation failure, so the controller's existing
-     * withInput()->with('errors', ...) handling needs no special case for
-     * this check versus any other validation rule.
+     * Whether $branchId both exists and is active - Branch Lifecycle
+     * Policy's central BranchModel::isActive() check, applied here for
+     * Products (Cannot Create/Cannot Edit/Cannot Assign to an inactive
+     * branch). On failure, populates $this->errors() with a branch_id
+     * error exactly like a normal validation failure, so the controller's
+     * existing withInput()->with('errors', ...) handling needs no special
+     * case for this check versus any other validation rule.
      */
     private function guardActiveBranch($branchId): bool
     {
-        $branch = $branchId !== null && $branchId !== '' ? $this->branchModel->find((int) $branchId) : null;
+        $branchId = $branchId !== null && $branchId !== '' ? (int) $branchId : null;
 
-        if ($branch !== null && $branch['status'] === 'active') {
+        if ($this->branchModel->isActive($branchId)) {
             return true;
         }
 

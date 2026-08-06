@@ -45,12 +45,14 @@ class StockMovementModel extends Model
     protected $skipValidation     = false;
 
     protected ProductModel $productModel;
+    protected BranchModel $branchModel;
 
     public function __construct()
     {
         parent::__construct();
 
         $this->productModel = new ProductModel();
+        $this->branchModel  = new BranchModel();
     }
 
     /**
@@ -69,6 +71,19 @@ class StockMovementModel extends Model
         $product = $this->productModel->find((int) $data['product_id']);
 
         if ($product === null) {
+            return false;
+        }
+
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Stock: Cannot
+        // create Stock Movements): re-derived from the product's own
+        // branch_id, never trusted from the request, so this is the single
+        // non-bypassable gate for both the Inventory Manager's explicit
+        // branch-picker flow and the Branch Manager's session-scoped fast
+        // path (StockMovementController::create()/store()).
+        if (! $this->branchModel->isActive((int) $product['branch_id'])) {
+            $this->ensureValidation();
+            $this->validation->setError('product_id', "This product's branch is inactive; stock movements are disabled.");
+
             return false;
         }
 

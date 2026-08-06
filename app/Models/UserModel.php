@@ -61,6 +61,26 @@ class UserModel extends Model
      */
     private const ROLES_REQUIRING_BRANCH = [2, 3];
 
+    protected BranchModel $branchModel;
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        $this->branchModel = new BranchModel();
+    }
+
+    /**
+     * Whether $roleId's users must be assigned a branch (Branch Manager,
+     * Staff - see ROLES_REQUIRING_BRANCH). The one central place this is
+     * expressed - reused here, and by AuthController's login policy, so
+     * "which roles are branch-scoped" is never defined twice.
+     */
+    public function roleRequiresBranch(int $roleId): bool
+    {
+        return in_array($roleId, self::ROLES_REQUIRING_BRANCH, true);
+    }
+
     /**
      * Creates a new user. Password is required here (unlike the base
      * validation rule, which must stay permit_empty to support optional
@@ -90,9 +110,20 @@ class UserModel extends Model
             $isValid = false;
         }
 
-        if (in_array((int) ($data['role_id'] ?? 0), self::ROLES_REQUIRING_BRANCH, true) && $data['branch_id'] === null) {
+        $roleId = (int) ($data['role_id'] ?? 0);
+
+        if ($this->roleRequiresBranch($roleId) && $data['branch_id'] === null) {
             $this->ensureValidation();
             $this->validation->setError('branch_id', 'The branch field is required for this role.');
+            $isValid = false;
+        }
+
+        // Branch Lifecycle Policy: a brand-new assignment (there is no
+        // "existing" branch on create - every branch_id here is new) must
+        // never target an inactive branch.
+        if ($data['branch_id'] !== null && ! $this->branchModel->isActive((int) $data['branch_id'])) {
+            $this->ensureValidation();
+            $this->validation->setError('branch_id', 'Cannot assign users to an inactive branch.');
             $isValid = false;
         }
 
@@ -126,9 +157,26 @@ class UserModel extends Model
             $data['branch_id'] = null;
         }
 
-        if (in_array((int) ($data['role_id'] ?? 0), self::ROLES_REQUIRING_BRANCH, true) && $data['branch_id'] === null) {
+        if ($this->roleRequiresBranch((int) ($data['role_id'] ?? 0)) && $data['branch_id'] === null) {
             $this->ensureValidation();
             $this->validation->setError('branch_id', 'The branch field is required for this role.');
+
+            return false;
+        }
+
+        // Branch Lifecycle Policy: only guard an actual reassignment (the
+        // branch_id is being CHANGED to a different value) - editing an
+        // otherwise-unrelated field (name, status, password, ...) on a
+        // user whose existing branch has since gone inactive must keep
+        // working, so their pre-existing assignment is never disturbed.
+        $existing         = $this->find($id);
+        $existingBranchId = $existing['branch_id'] ?? null;
+        $branchIsChanging = (int) ($data['branch_id'] ?? 0) !== (int) ($existingBranchId ?? 0)
+            || ($data['branch_id'] === null) !== ($existingBranchId === null);
+
+        if ($branchIsChanging && $data['branch_id'] !== null && ! $this->branchModel->isActive((int) $data['branch_id'])) {
+            $this->ensureValidation();
+            $this->validation->setError('branch_id', 'Cannot assign users to an inactive branch.');
 
             return false;
         }

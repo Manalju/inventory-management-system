@@ -65,6 +65,17 @@ class ProductController extends BaseController
             return redirect()->to('/login');
         }
 
+        // Branch Lifecycle Policy (INACTIVE BRANCH POLICY - Products:
+        // Cannot Create): a branch-scoped session (Branch Manager) whose
+        // own branch has gone inactive is redirected before the form even
+        // renders, rather than left to discover it only after submitting
+        // (the actual, non-bypassable enforcement is
+        // ProductModel::guardActiveBranch(), called from store()/update()
+        // regardless of this check).
+        if (! branch_scope_is_active()) {
+            return redirect()->to('/products')->with('error', 'Your branch is inactive. Product operations are disabled.');
+        }
+
         if ($this->request->getMethod() === 'POST') {
             return $this->store();
         }
@@ -140,6 +151,12 @@ class ProductController extends BaseController
         }
 
         $this->guardBranchOwnership($product['branch_id']);
+
+        // Same upfront redirect as create() (see there) - Cannot Edit
+        // either, once the session's own branch is inactive.
+        if (! branch_scope_is_active()) {
+            return redirect()->to('/products')->with('error', 'Your branch is inactive. Product operations are disabled.');
+        }
 
         if ($this->request->getMethod() === 'POST') {
             return $this->update($id);
