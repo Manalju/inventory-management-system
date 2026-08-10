@@ -229,3 +229,8 @@ writable/                 Logs, cache, session files, uploads
 - **Reports with export** — low-stock, out-of-stock, order-status, and stock-movement summaries, filterable by date range, branch, product, and status, with CSV export for low-stock and order reports.
 - **Branch and category management** with active/inactive status, feeding validation elsewhere (e.g. products can only be assigned to an active branch).
 - **Self-service profile** — every authenticated user can update their own profile and change their password (with current-password verification).
+
+
+## Branch Test
+
+This change was made from the feature/branch-management branch.
